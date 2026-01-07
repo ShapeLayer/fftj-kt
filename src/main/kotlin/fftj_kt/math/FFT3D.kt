@@ -1,6 +1,8 @@
 package fftj_kt.math
 
 import fftj_kt.commons.HighFrequencyViewConfig
+import fftj_kt.i18n.I18n
+import fftj_kt.ij.displayName
 import fftj_kt.math.enums.*
 import ij.ImagePlus
 import ij.ImageStack
@@ -325,7 +327,8 @@ abstract class FFT3D<T : Number>(
             stack.addSlice(null, slice)
         }
 
-        val title = "${type} With Origin ${fdOrigin} (${precision})"
+        val titleTemplate = I18n.text("title.output", "%s With Origin %s (%s)")
+        val title = titleTemplate.format(type.displayName, fdOrigin.displayName, precision.displayName)
         return ImagePlus(title, stack).apply { changes = true }
     }
 
