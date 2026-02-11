@@ -271,56 +271,28 @@ abstract class FFT3D<T : Number>(
                 continue
             }
 
-            val temp = DoubleArray(dataDimX * dataDimY)
-            var validCount = 0
-
             for (y in 0 until dataDimY) {
                 val targetPy = y + offsetY
                 if (targetPy !in 0 until targetY) continue
                 for (x in 0 until dataDimX) {
                     val targetPx = x + offsetX
                     if (targetPx !in 0 until targetX) continue
-
                     val rawValue = source[x][y][srcZ].value(type)
-                    val magnitude = kotlin.math.abs(rawValue)
-
-                    if (magnitude == 0.0) {
-                        temp[validCount++] = 0.0
-                        continue
+                    val adjusted = if (!hfConfig.enableSuppressLowFrequency && !hfConfig.peakPixelLogScale) {
+                        rawValue
+                    } else {
+                        var value = rawValue
+                        if (hfConfig.peakPixelLogScale) {
+                            val sign = if (value < 0.0) -1.0 else 1.0
+                            value = sign * kotlin.math.ln(1.0 + kotlin.math.abs(value))
+                        }
+                        if (hfConfig.enableSuppressLowFrequency) {
+                            value *= radialWeight(targetPx, targetPy, z)
+                        }
+                        value
                     }
 
-                    val logScaled = if (hfConfig.peakPixelLogScale) kotlin.math.ln(1.0 + magnitude) else magnitude
-                    val weight = radialWeight(targetPx, targetPy, z)
-                    val emphasized = (logScaled * weight).coerceAtLeast(0.0)
-
-                    temp[validCount++] = emphasized
-                }
-            }
-
-            if (validCount == 0) {
-                stack.addSlice(null, slice)
-                continue
-            }
-
-            val sorted = temp.copyOf(validCount).also { it.sort() }
-            val percentileIndex = if (hfConfig.enableSuppressLowFrequency) {
-                (hfConfig.clipPercentile * (validCount - 1)).roundToInt().coerceIn(0, validCount - 1)
-            } else {
-                validCount - 1
-            }
-            val clipValue = sorted[percentileIndex].coerceAtLeast(1e-9)
-            val scale = 255.0 / clipValue
-
-            var readIndex = 0
-            for (y in 0 until dataDimY) {
-                val targetPy = y + offsetY
-                if (targetPy !in 0 until targetY) continue
-                for (x in 0 until dataDimX) {
-                    val targetPx = x + offsetX
-                    if (targetPx !in 0 until targetX) continue
-                    val scaled = (temp[readIndex] * scale).coerceIn(0.0, 255.0)
-                    slice.putPixelValue(targetPx, targetPy, scaled)
-                    readIndex++
+                    slice.putPixelValue(targetPx, targetPy, adjusted)
                 }
             }
 
